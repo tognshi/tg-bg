@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Telegram 对话生成器</title>
+<style>
+  :root{
+    --host-fg:#111827; --host-fg-muted:#6b7280; --host-border:#d1d5db;
+    --host-border-hover:#9ca3af; --host-input:#f3f4f6;
+    --host-secondary:#f3f4f6; --host-secondary-fg:#111827;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:16px 0 40px;background:#f9fafb;color:var(--host-fg);
+    font-family:-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{width:375px;margin:0 auto;font-size:13px}
+  .panel{margin-bottom:9px;display:flex;flex-direction:column;gap:6px;font-size:12px}
+  .prow{display:flex;gap:6px;align-items:center}
+  .pcol{flex:1;min-width:0}
+  .pcol label{display:block;font-size:11px;color:var(--host-fg-muted);margin-bottom:3px}
+  .panel input[type=text]{width:100%;padding:5px 7px;font-size:12px;border:1px solid var(--host-border);border-radius:6px;background:var(--host-input);color:var(--host-fg);font-family:inherit}
+  .panel input[type=text]:focus{outline:none;border-color:var(--host-border-hover)}
+  .up{padding:5px 8px;font-size:11px;border:1px solid var(--host-border);border-radius:6px;color:var(--host-fg);cursor:pointer;white-space:nowrap}
+  .opts{flex-wrap:wrap;font-size:11px;color:var(--host-fg-muted)}
+  .opts label{display:flex;align-items:center;gap:3px;cursor:pointer}
+  .opts button{margin-left:auto;padding:4px 9px;font-size:11px;border-radius:6px;border:1px solid var(--host-border);background:var(--host-secondary);color:var(--host-secondary-fg);cursor:pointer;font-family:inherit}
+  .opts button.prim{background:#2a8fd8;color:#fff;border-color:transparent}
+  .opts button:last-child{margin-left:0}
+
+  .stage{position:relative;width:375px;height:667px;display:flex;flex-direction:column;overflow:hidden;
+    border-radius:6px;color:#12240f;
+    background:linear-gradient(160deg,#f2f08a,#d9e18b 22%,#aad3a3 50%,#7cbfae 78%,#63b3a8)}
+  .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;pointer-events:none;
+    -webkit-user-select:none;user-select:none}
+  .stage > *:not(.bg){position:relative;z-index:1}
+
+  .status{display:flex;align-items:center;gap:6px;padding:8px 14px 2px;font-size:13px;font-weight:600;flex:0 0 auto}
+  .tg{display:flex;align-items:center;gap:3px;margin-left:auto;background:#2a8fd8;color:#fff;border-radius:9px;padding:2px 8px;font-size:9px;font-weight:700;letter-spacing:.4px}
+  .tg svg{width:8px;height:8px}
+  .stat-icons{display:flex;align-items:center;gap:4px}
+  .bars{display:flex;align-items:flex-end;gap:1.5px}
+  .bars i{width:2.5px;background:#12240f;border-radius:1px;display:block}
+  .bars i:nth-child(1){height:3px}.bars i:nth-child(2){height:5px}.bars i:nth-child(3){height:7px}.bars i:nth-child(4){height:9px}
+  .bat{width:20px;height:10px;border:1.2px solid #12240f;border-radius:2.5px;padding:1.2px;position:relative}
+  .bat::after{content:"";position:absolute;right:-3px;top:3px;width:1.5px;height:4px;background:#12240f;border-radius:1px}
+  .bat i{display:block;height:100%;width:72%;background:#12240f;border-radius:1px}
+
+  .topbar{display:flex;align-items:center;gap:8px;padding:8px 12px 6px;flex:0 0 auto}
+  .back{display:flex;align-items:center;gap:2px;background:#fff;border-radius:20px;padding:7px 9px 7px 6px;flex:0 0 auto}
+  .back svg{width:15px;height:15px;stroke:#12240f;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+  .back b{background:#3f8a2e;color:#fff;font-size:11px;font-weight:600;border-radius:6px;padding:1px 5px;line-height:1.4;
+    outline:none;min-width:16px;text-align:center;display:inline-block}
+  .back b:focus{box-shadow:0 0 0 2px rgba(63,138,46,.35)}
+  .title{flex:1;min-width:0;background:#fff;border-radius:20px;padding:6px 12px 7px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+  .title .nm{font-size:15px;font-weight:600;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .title .l2{font-size:11px;color:#7f9a75;margin-top:1px}
+  .tav{width:42px;height:42px;border-radius:50%;flex:0 0 auto;background:#6ba85a center/cover;border:2px solid #fff;
+    display:flex;align-items:center;justify-content:center;color:#fff;font-size:15px;font-weight:600}
+
+  .msgs{flex:1;overflow-y:auto;padding:10px 10px 8px;display:flex;flex-direction:column;gap:4px;scrollbar-width:none}
+  .msgs::-webkit-scrollbar{display:none}
+  .row{display:flex;max-width:100%}
+  .row.out{justify-content:flex-end}
+  .bubble{position:relative;max-width:74%;padding:6px 9px;border-radius:14px;background:#fff;
+    font-size:14.5px;line-height:1.32;word-break:break-word;box-shadow:0 1px 1px rgba(0,0,0,.05)}
+  .row.out .bubble{background:#e3f6cd}
+  .bubble .tx{outline:none;white-space:pre-wrap}
+  .bubble .meta{float:right;display:inline-flex;align-items:center;gap:2px;margin:6px -2px -1px 7px;font-size:10px;color:#93a58f;line-height:1}
+  .bubble .tm{outline:none;min-width:32px;display:inline-block;border-bottom:1px dashed transparent}
+  .bubble .tm:hover,.bubble .tm:focus{border-bottom-color:#b9cbb2;color:#6f8a68}
+  .bubble .ck{width:12px;height:12px;stroke:#7fa7b5;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+  .bubble.nt .tm{display:none}
+  .bubble.nr .ck{display:none}
+  .bubble::after{content:"";position:absolute;bottom:0;width:0;height:0;border-style:solid}
+  .row.out .bubble::after{right:-5px;border-width:0 0 9px 5px;border-color:transparent transparent #e3f6cd transparent}
+  .row.in .bubble::after{left:-5px;border-width:0 5px 9px 0;border-color:transparent transparent #fff transparent}
+  .del{position:absolute;top:-6px;right:-6px;width:15px;height:15px;border-radius:50%;background:#5f7a55;color:#fff;
+    border:none;font-size:10px;line-height:1;cursor:pointer;opacity:0;padding:0;z-index:2}
+  .row:hover .del{opacity:1}
+
+  .composer{display:flex;align-items:center;gap:5px;padding:6px 9px;flex:0 0 auto}
+  .circ{width:32px;height:32px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto;cursor:pointer;border:none;padding:0}
+  .circ svg{width:16px;height:16px;stroke:#3f8a2e;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .pick{width:30px;height:30px;border-radius:50%;flex:0 0 auto;border:2px solid transparent;cursor:pointer;padding:0;
+    display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#fff;
+    background:#6ba85a center/cover;opacity:.45;transition:.12s}
+  .pick.on{opacity:1;border-color:#fff;box-shadow:0 0 0 2px #3f8a2e}
+  .inp{flex:1;min-width:0;background:#fff;border-radius:18px;height:32px;display:flex;align-items:center;padding:0 11px}
+  .inp input{width:100%;border:none;outline:none;background:transparent;font-size:14px;color:#12240f;font-family:inherit}
+  .inp input::placeholder{color:#9ab390}
+  .home{height:18px;display:flex;justify-content:center;align-items:center;flex:0 0 auto}
+  .home i{width:100px;height:4px;border-radius:3px;background:#12240f;opacity:.85}
+  .hint{margin-top:7px;font-size:11px;color:var(--host-fg-muted);text-align:center;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <div class="prow">
+      <div class="pcol">
+        <label>左侧名字（可自定义）</label>
+        <div class="prow">
+          <input type="text" id="nameA" maxlength="20" placeholder="林小雨">
+          <label class="up" for="fileA">头像</label>
+          <input type="file" id="fileA" accept="image/*" hidden>
+        </div>
+      </div>
+      <div class="pcol">
+        <label>右侧（你）</label>
+        <div class="prow">
+          <input type="text" id="nameB" maxlength="20" placeholder="我">
+          <label class="up" for="fileB">头像</label>
+          <input type="file" id="fileB" accept="image/*" hidden>
+        </div>
+      </div>
+    </div>
+    <div class="prow opts">
+      <label><input type="checkbox" id="optTime" checked> 时间</label>
+      <label><input type="checkbox" id="optRead" checked> 已读</label>
+      <label><input type="checkbox" id="optAuto" checked> 发完自动换人</label>
+      <button class="prim" id="btnExport">导出 9:16 图片</button>
+      <button id="btnClear">清空</button>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+    <img class="bg" id="bg" crossorigin="anonymous" alt=""
+         src="https://cdn.jsdelivr.net/gh/tognshi/tg-bg@main/9267e739-8d05-4a0e-b79c-dd9c82de4463.jfif">
+
+    <div class="status">
+      <span class="t">8:58</span>
+      <span class="tg"><svg viewBox="0 0 24 24" fill="#fff"><path d="M2 12l20-9-7 20-4-7-9-4z"/></svg>TELEGRAM</span>
+      <span class="stat-icons">
+        <span class="bars"><i></i><i></i><i></i><i></i></span>
+        <svg width="13" height="10" viewBox="0 0 24 18" fill="none" stroke="#12240f" stroke-width="2" stroke-linecap="round"><path d="M2 6a15 15 0 0120 0"/><path d="M6 10a9 9 0 0112 0"/><path d="M9.5 13.5a4 4 0 015 0"/><circle cx="12" cy="16.5" r="1" fill="#12240f"/></svg>
+        <span class="bat"><i></i></span>
+      </span>
+    </div>
+
+    <div class="topbar">
+      <div class="back">
+        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+        <b id="unread" contenteditable="true" spellcheck="false" title="未读数，可直接改">7</b>
+      </div>
+      <div class="title">
+        <span class="nm" id="hName">林小雨</span>
+        <div class="l2">上线于不久前</div>
+      </div>
+      <div class="tav" id="tav"></div>
+    </div>
+
+    <div class="msgs" id="msgs"></div>
+
+    <div class="composer">
+      <button class="pick" id="pickA" title="以左侧身份发言"></button>
+      <button class="pick" id="pickB" title="以右侧身份发言"></button>
+      <div class="inp"><input id="msgInput" placeholder="输入消息" maxlength="600"></div>
+      <button class="circ" id="sendBtn"><svg viewBox="0 0 24 24"><path d="M3 12l18-8-7 18-3-7-8-3z"/></svg></button>
+    </div>
+    <div class="home"><i></i></div>
+  </div>
+  <div class="hint">点时间改时间（如 17:58），后面整段按原间隔顺延 · 点头像换发言方 · 点气泡改字</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+(function(){
+  var KEY='tgchat_916g';
+  var st={a:{name:'林小雨',img:''},b:{name:'我',img:''},side:'in',msgs:[],showTime:true,showRead:true,auto:true,unread:'7'};
+  var $=function(i){return document.getElementById(i)};
+  var msgs=$('msgs'), input=$('msgInput');
+  function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+  function load(){try{var r=localStorage.getItem(KEY); if(r) st=Object.assign(st,JSON.parse(r))}catch(e){}}
+  function pad(n){ return ('0'+n).slice(-2) }
+  function fmt(min){
+    min=((min%1440)+1440)%1440;
+    return pad(Math.floor(min/60))+':'+pad(min%60);
+  }
+  function parseT(s){
+    var m=/^\s*(\d{1,2})[:：](\d{1,2})\s*$/.exec(s||''); if(!m) return null;
+    var h=parseInt(m[1],10), mi=parseInt(m[2],10);
+    if(h>23||mi>59) return null;
+    return h*60+mi;
+  }
+  function now(){ var d=new Date(); return fmt(d.getHours()*60+d.getMinutes()); }
+  function paint(el,img,name){ if(img){el.style.backgroundImage='url("'+img+'")';el.textContent=''} else {el.style.backgroundImage='none';el.textContent=(name||'?').charAt(0)} }
+
+  function render(){
+    $('nameA').value=st.a.name; $('nameB').value=st.b.name;
+    $('optTime').checked=st.showTime; $('optRead').checked=st.showRead; $('optAuto').checked=st.auto;
+    $('hName').textContent=st.a.name||'林小雨';
+    if($('unread').textContent!==st.unread) $('unread').textContent=st.unread;
+    paint($('tav'),st.a.img,st.a.name);
+    paint($('pickA'),st.a.img,st.a.name); paint($('pickB'),st.b.img,st.b.name);
+    $('pickA').className='pick'+(st.side==='in'?' on':'');
+    $('pickB').className='pick'+(st.side==='out'?' on':'');
+
+    msgs.innerHTML='';
+    st.msgs.forEach(function(m,i){
+      var row=document.createElement('div'); row.className='row '+m.side;
+      var b=document.createElement('div');
+      b.className='bubble'+(st.showTime?'':' nt')+(st.showRead?'':' nr');
+      var t=document.createElement('span'); t.className='tx'; t.contentEditable='true'; t.textContent=m.text;
+      t.addEventListener('blur',function(){m.text=t.textContent;save()});
+      t.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();t.blur()}});
+      b.appendChild(t);
+      var meta=document.createElement('span'); meta.className='meta';
+      var tm=document.createElement('span'); tm.className='tm'; tm.contentEditable='true'; tm.spellcheck=false;
+      tm.title='改这条时间，后面的会按原间隔一起顺延'; tm.textContent=m.time;
+      tm.addEventListener('blur',function(){
+        var old=parseT(m.time), nv=parseT(tm.textContent);
+        if(old!==null && nv!==null){
+          var d=nv-old;
+          for(var j=i;j<st.msgs.length;j++){
+            var v=parseT(st.msgs[j].time);
+            if(v!==null) st.msgs[j].time=fmt(v+d);
+          }
+        } else { m.time=tm.textContent.trim(); }
+        save(); render();
+      });
+      tm.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();tm.blur()}});
+      meta.appendChild(tm);
+      if(m.side==='out') meta.insertAdjacentHTML('beforeend','<svg class="ck" viewBox="0 0 24 24"><path d="M1.5 12.5l5 5L16 8"/><path d="M8 12.5l5 5L22.5 8"/></svg>');
+      b.appendChild(meta);
+      var d=document.createElement('button'); d.className='del'; d.textContent='×';
+      d.addEventListener('click',function(){st.msgs.splice(i,1);save();render()});
+      b.appendChild(d);
+      row.appendChild(b); msgs.appendChild(row);
+    });
+    msgs.scrollTop=msgs.scrollHeight;
+  }
+
+  function add(){
+    var v=input.value.trim(); if(!v) return;
+    st.msgs.push({side:st.side,text:v,time:now()});
+    if(st.auto) st.side = st.side==='in'?'out':'in';
+    input.value=''; save(); render(); input.focus();
+  }
+  input.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();add()}});
+  $('sendBtn').addEventListener('click',add);
+  $('pickA').addEventListener('click',function(){st.side='in';save();render();input.focus()});
+  $('pickB').addEventListener('click',function(){st.side='out';save();render();input.focus()});
+  $('nameA').addEventListener('input',function(){st.a.name=this.value;save();render()});
+  $('nameB').addEventListener('input',function(){st.b.name=this.value;save();render()});
+  $('unread').addEventListener('blur',function(){st.unread=this.textContent.trim();save()});
+  $('unread').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();this.blur()}});
+  function rf(ev,w){var f=ev.target.files[0]; if(!f)return; var r=new FileReader(); r.onload=function(){st[w].img=r.result;save();render()}; r.readAsDataURL(f)}
+  $('fileA').addEventListener('change',function(e){rf(e,'a')});
+  $('fileB').addEventListener('change',function(e){rf(e,'b')});
+  ['optTime','optRead','optAuto'].forEach(function(id){
+    $(id).addEventListener('change',function(){
+      if(id==='optTime')st.showTime=this.checked;
+      if(id==='optRead')st.showRead=this.checked;
+      if(id==='optAuto')st.auto=this.checked;
+      save();render();
+    });
+  });
+  $('btnClear').addEventListener('click',function(){st.msgs=[];save();render()});
+  $('btnExport').addEventListener('click',function(){
+    var btn=this,old=btn.textContent; btn.textContent='导出中…'; btn.disabled=true;
+    document.querySelectorAll('.del').forEach(function(e){e.style.opacity=0});
+    if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    html2canvas($('stage'),{scale:2,backgroundColor:'#a4d294',useCORS:true,allowTaint:false}).then(function(cv){
+      var a=document.createElement('a'); a.download='telegram-916.png'; a.href=cv.toDataURL('image/png'); a.click();
+      btn.textContent=old; btn.disabled=false;
+    }).catch(function(){btn.textContent='失败';btn.disabled=false});
+  });
+
+  load();
+  if(!st.msgs.length){
+    st.msgs=[
+      {side:'out',text:'地址发一下',time:'17:57'},
+      {side:'in',text:'哥哥给你留好了哦',time:'17:58'},
+      {side:'in',text:'在天河猎德一期',time:'17:58'},
+      {side:'out',text:'好 👌',time:'17:58'},
+      {side:'in',text:'哥哥到了我再给你发房号',time:'17:59'},
+      {side:'out',text:'好',time:'17:59'},
+      {side:'in',text:'哥哥快到了吗',time:'19:48'},
+      {side:'in',text:'到了楼下信息哈。',time:'19:50'},
+      {side:'out',text:'到了',time:'19:51'},
+      {side:'out',text:'哪个区',time:'19:52'},
+      {side:'in',text:'一期',time:'19:53'},
+      {side:'in',text:'长庚楼 405',time:'19:53'},
+      {side:'out',text:'好',time:'19:55'},
+      {side:'out',text:'门口了',time:'19:58'},
+      {side:'in',text:'OK',time:'19:58'}
+    ];
+    save();
+  }
+  render();
+})();
+</script>
+</body>
+</html>
